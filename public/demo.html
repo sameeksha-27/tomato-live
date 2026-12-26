@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomato Live · dispatch board</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: light; --page:#f7f9f6; --map:#e6ede6; --road:#fff; --ink:#15241c; --soft:#56675e; --tomato:#d33a2c; --leaf:#2b7a4b; --amber:#d99a0b; }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#101b16; --map:#17261e; --road:#223529; --ink:#e8f0ea; --soft:#9db0a4; --tomato:#ff6b5c; --leaf:#5cc487; --amber:#f2bc42; } }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--page); color: var(--ink); font: 15px/1.5 'Instrument Sans', system-ui, sans-serif; padding: 20px; max-width: 1180px; margin: auto; }
+  h1, .big { font-family: 'Bricolage Grotesque', system-ui, sans-serif; letter-spacing: -.02em; }
+  h1 { font-size: 34px; line-height: 1.1; }
+  h2 { font-size: 15px; margin: 22px 0 6px; }
+  p { color: var(--soft); max-width: 62ch; }
+  header { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: end; margin-bottom: 16px; }
+  button { font: 600 15px 'Instrument Sans', system-ui, sans-serif; background: var(--tomato); color: #fff; border: 0; border-radius: 8px; padding: 12px 20px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; }
+  @media (max-width: 800px) { main { grid-template-columns: minmax(0, 1fr); } }
+  canvas { width: 100%; aspect-ratio: 4 / 3; background: var(--map); border-radius: 12px; }
+  .big { font-size: 72px; line-height: 1; color: var(--leaf); }
+  .big.bad { color: var(--tomato); }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 4px; }
+  dt { color: var(--soft); } dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+  ul { list-style: none; padding: 0; font-size: 13px; color: var(--soft); min-height: 240px; }
+  .key { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--soft); margin-top: 8px; }
+  .key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  a { color: var(--leaf); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Tomato Live dispatch board</h1>
+    <p>Real orders moving through the real queue and database. Some riders ignore offers on purpose, so you can watch them move to the next rider. <a href="/docs">API docs</a></p>
+  </div>
+  <button id="start">Start live demo</button>
+</header>
+<main>
+  <section>
+    <canvas id="map" width="960" height="720" aria-label="Map of demo riders and orders"></canvas>
+    <div class="key">
+      <span><i style="background:var(--leaf)"></i>Free rider</span>
+      <span><i style="background:var(--tomato)"></i>Rider carrying orders</span>
+      <span><i style="background:var(--amber)"></i>Restaurant with waiting order</span>
+      <span><i style="border:2px solid var(--soft)"></i>Customer</span>
+    </div>
+  </section>
+  <aside>
+    <div class="big" id="bad">0</div>
+    <p>broken guarantees, checked live against the database</p>
+    <h2>Right now</h2>
+    <dl id="stats"></dl>
+    <h2>Latest events</h2>
+    <ul id="events"></ul>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const canvas = $('map'), g = canvas.getContext('2d');
+const C = { lat: 26.9124, lng: 75.7873 }, SPAN = 0.05;
+const color = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const xy = (lat, lng) => [canvas.width / 2 + ((lng - C.lng) / SPAN) * canvas.width, canvas.height / 2 - ((lat - C.lat) / SPAN) * canvas.width];
+function dot(p, r, fill) { g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fillStyle = fill; g.fill(); }
+
+function draw(data) {
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  g.strokeStyle = color('--road'); g.lineWidth = 9;
+  for (let i = 60; i < 960; i += 120) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 720); g.stroke();
+    g.beginPath(); g.moveTo(0, i); g.lineTo(960, i); g.stroke();
+  }
+  const riders = new Map(data.riders.map((r) => [r.id, r]));
+  for (const o of data.orders) {
+    if (o.status === 'DELIVERED' || o.status === 'CANCELLED') continue;
+    const drop = xy(o.drop_lat, o.drop_lng), shop = xy(o.pickup_lat, o.pickup_lng), r = riders.get(o.rider_id);
+    if (r) {
+      g.beginPath(); g.moveTo(...xy(r.lat, r.lng));
+      if (o.status === 'READY') g.lineTo(...shop);
+      g.lineTo(...drop);
+      g.strokeStyle = color('--tomato'); g.lineWidth = 2; g.setLineDash([6, 6]); g.stroke(); g.setLineDash([]);
+    }
+    if (o.status === 'READY') dot(shop, 11, color('--amber'));
+    g.beginPath(); g.arc(drop[0], drop[1], 7, 0, 7); g.strokeStyle = color('--soft'); g.lineWidth = 3; g.stroke();
+  }
+  for (const r of data.riders) dot(xy(r.lat, r.lng), 9, color(r.active_orders ? '--tomato' : '--leaf'));
+}
+
+async function refresh() {
+  try {
+    const data = await (await fetch('/api/demo/board')).json();
+    draw(data);
+    const broken = Object.values(data.proof.violations).reduce((a, b) => a + b, 0);
+    $('bad').textContent = broken;
+    $('bad').classList.toggle('bad', broken > 0);
+    const count = (s) => data.orders.filter((o) => o.status === s).length;
+    const rows = [['Riders online', data.riders.length], ['Waiting at restaurant', count('READY')], ['On the way', count('PICKED_UP')],
+      ['Delivered', count('DELIVERED')], ['Assignments checked (all time)', data.proof.assignments_checked]];
+    $('stats').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    $('events').innerHTML = data.events.map((e) =>
+      `<li>${new Date(e.at).toLocaleTimeString()} ${e.event.replaceAll('_', ' ').toLowerCase()}, order ${e.order_id.slice(-5)}</li>`).join('')
+      || '<li>Press “Start live demo” to see events.</li>';
+  } catch { /* the server may be waking up; the next tick tries again */ }
+  setTimeout(refresh, 1500);
+}
+$('start').onclick = async () => {
+  $('start').disabled = true;
+  await fetch('/api/demo/start', { method: 'POST' });
+  setTimeout(() => ($('start').disabled = false), 10000);
+};
+refresh();
+</script>
+</body>
+</html>
