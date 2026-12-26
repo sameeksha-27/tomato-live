@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend: ready food gets the nearest free rider in seconds, and the customer watches the rider move.
 
-**Live demo:** `https://YOUR-APP.onrender.com` (press "Start live demo") · **API docs:** `/docs` · **Plain-English guide:** [GUIDE.md](GUIDE.md)
+**Live demo:** `https://tomato-live-fq97.onrender.com/` (press "Start live demo") · **API docs:** `/docs` · **Plain-English guide:** [GUIDE.md](GUIDE.md)
 
 ## Measured result
 Local load test (`npm run simulate`, 100 riders, 300 orders placed over 120 s): 300 delivered, **0 double assignments**, max 2 orders per rider, 0 failed requests.
