@@ -43,6 +43,24 @@ api.get('/orders/:id/track', auth(), async (req, res) => {
   await openStream(id(req), res);
 });
 
+// ----- Lists used by the mobile app -----
+api.get('/restaurants', auth('customer'), async (_req, res) => {
+  const { rows } = await pool.query(
+    `SELECT id, name FROM users
+     WHERE role='restaurant' AND email IS NOT NULL AND is_demo=false AND lat IS NOT NULL
+     ORDER BY created_at DESC LIMIT 50`);
+  res.json({ restaurants: rows });
+});
+
+api.get('/orders', auth('customer', 'restaurant', 'rider'), async (req, res) => {
+  const column = { customer: 'customer_id', restaurant: 'restaurant_id', rider: 'rider_id', admin: 'id' }[req.user!.role];
+  const { rows } = await pool.query(
+    `SELECT o.id, o.status, o.total::float AS total, u.name AS restaurant
+     FROM orders o JOIN users u ON u.id = o.restaurant_id
+     WHERE o.${column} = $1 ORDER BY o.created_at DESC LIMIT 30`, [req.user!.id]);
+  res.json({ orders: rows });
+});
+
 // ----- Riders -----
 api.post('/riders/:id/location', auth('rider', 'admin'),
   limit('pings', config.rateLimitPingsPerMin, byUser), async (req, res) => {
